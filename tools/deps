@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .deps
+cd .deps
+if [[ ! -f lvgl-8.4.0/src/core/lv_obj.c ]]; then
+  curl --retry 3 -fLsS https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v8.4.0 -o lvgl.tgz
+  echo '3b454d602e1667b9bd2c434f5e8156753d92cf3e71fc40a0cb0d99fca9a605be  lvgl.tgz' | sha256sum -c -
+  tar xzf lvgl.tgz lvgl-8.4.0/{src,lvgl.h,LICENCE.txt}
+fi

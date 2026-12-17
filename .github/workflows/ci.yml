@@ -1,0 +1,48 @@
+name: pid
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: sha256sum --check windows/SHA256SUMS
+      - run: nix build && nix develop -c make test
+      - run: build/pid-sim --demo six --bench 90000
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: simulator-frames
+          path: build/*.png
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: nix develop .#firmware -c make firmware
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: firmware-28141
+          path: dist/flash
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install the companion from a clean checkout
+        run: ./tests/checkout.ps1
+      - name: Check the bundled executable with all three provider fixtures
+        run: python tests/windows_detection.py windows/pid.exe
+      - run: rustup toolchain install 1.91.1 --profile minimal
+      - run: cargo +1.91.1 test --locked --manifest-path companion/Cargo.toml
+      - run: cargo +1.91.1 build --locked --release --manifest-path companion/Cargo.toml
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+      - run: ./tests/windows.ps1
+      - name: Check Codex, Claude Code and OpenCode events in the Windows executable
+        run: python tests/windows_detection.py companion/target/release/pid.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pid-windows-x64
+          path: companion/target/release/pid.exe

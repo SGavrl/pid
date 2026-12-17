@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Package explicit release inputs. --update-checkout refreshes the offline Windows installer."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import zipfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--update-checkout", action="store_true")
+args = parser.parse_args()
+
+out = Path("dist")
+windows = out / "pid-windows-x64.zip"
+maker = out / "pid-0.1.0.zip"
+exe = out / "pid.exe"
+if not exe.exists() or not (out / "flash/pid.bin").exists():
+    raise SystemExit("Build the Windows executable and firmware first with tools/all")
+if exe.read_bytes()[:2] != b"MZ":
+    raise SystemExit("Invalid executable")
+artifacts = {}
+def add(name, path, crlf=False):
+    data = Path(path).read_bytes()
+    if crlf:
+        data = data.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
+    artifacts[name] = data
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def bundle(path):
+    lines = [f"{sha(data)}  {name}\n" for name,data in sorted(artifacts.items())]
+    with zipfile.ZipFile(path,"w",zipfile.ZIP_DEFLATED) as z:
+        for name,data in sorted(artifacts.items()):
+            info = zipfile.ZipInfo(name)
+            info.external_attr = (0o100755 if name in ("nixos/pid","nixos/pid-sim","pid.exe") or name.startswith("source/tools/") else 0o100644)<<16
+            z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("SHA256SUMS","".join(lines))
+    with zipfile.ZipFile(path) as z:
+        assert z.testzip() is None
+        for entry in z.read("SHA256SUMS").decode().splitlines():
+            expected,name=entry.split("  ",1)
+            assert sha(z.read(name))==expected
+    print(f"Verified {path} ({len(artifacts)} files, {path.stat().st_size} bytes)")
+
+add("pid.exe",exe)
+add("Start here.txt","docs/gift.md",True)
+add("Windows and agents.txt","docs/integrations.md",True)
+add("Install.cmd", "Install.cmd", True)
+add("Uninstall.cmd", "windows/Uninstall.cmd", True)
+meta = json.loads(subprocess.check_output(["cargo","metadata","--locked","--manifest-path","companion/Cargo.toml","--format-version","1"]))
+notices = ["pid 0.1.0. Third-party dependency licenses follow.",
+           "Unmodified serialport sources and MPL 2.0 terms are available at https://crates.io/crates/serialport/4.10.1"]
+for pkg in meta["packages"]:
+    if pkg["name"]=="pid":
+        continue
+    base=Path(pkg["manifest_path"]).parent
+    notices.append(f'{pkg["name"]} {pkg["version"]}   {pkg["license"]}   https://crates.io/crates/{pkg["name"]}/{pkg["version"]}')
+    for f in sorted(base.iterdir()):
+        if f.name.lower().startswith(("license","licence","copying")) and f.is_file():
+            notices.append(f.read_text(errors="replace"))
+for f in sorted(Path(".deps").glob("rustc-*/LICENSE*")):
+    notices.append(f.read_text())
+artifacts["Notices.txt"]="\n\n".join(notices).encode()
+if args.update_checkout:
+    # Keep the executable, licenses and source fingerprints together.
+    inputs = [Path("companion/Cargo.toml"), Path("companion/Cargo.lock"),
+              Path("tools/windows"), *sorted(Path("companion/src").glob("*.rs")),
+              *sorted(Path("companion/src").glob("*.js"))]
+    for name in ("pid.exe", "Notices.txt"):
+        path = Path("windows") / name
+        path.write_bytes(artifacts[name])
+        inputs.append(path)
+    Path("windows/SHA256SUMS").write_text("".join(
+        f"{sha(p.read_bytes())}  {p}\n" for p in inputs))
+bundle(windows)
+for f in ["bootloader.bin","partition-table.bin","pid.bin","flash_args"]:
+    add("flash/"+f,out/"flash"/f)
+add("nixos/pid-sim","build/pid-sim")
+add("nixos/pid","companion/target/release/pid")
+add("Office.png","tests/golden/six.png")
+for scene in ("scenes", "lodge", "garden", "orbit", "clock-plain", "clock-lake", "clock-sunrise", "saver"):
+    add(f"previews/{scene}.png", f"tests/golden/{scene}.png")
+add("Board and flashing.txt","docs/hardware.md")
+add("licenses/LVGL.txt",".deps/lvgl-8.4.0/LICENCE.txt")
+add("licenses/ESP-IDF.txt",".deps/esp-idf-v5.4.2/LICENSE")
+for f in Path(".deps/esp-idf-v5.4.2/components/freertos/FreeRTOS-Kernel").glob("LICENSE*"):
+    add("licenses/FreeRTOS.txt",f)
+sources = subprocess.check_output(["git","ls-files","-z"]).decode().split("\0")
+for path in filter(None,sources):
+    add("source/"+path,path)
+bundle(maker)
+(out/"SHA256SUMS").write_text("".join(f"{sha(p.read_bytes())}  {p.relative_to(out)}\n" for p in
+    [windows, maker, exe, *sorted((out/"flash").glob("*.bin"))]))

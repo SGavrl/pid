@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools/deps
+cd .deps
+if [[ ! -d esp-idf-v5.4.2 ]]; then
+ curl -fsSL --retry 3 https://dl.espressif.com/github_assets/espressif/esp-idf/releases/download/v5.4.2/esp-idf-v5.4.2.zip -o esp.zip
+ echo '5fd4eb083a8a5007af4ea28bd04f0d595c9d310b86ad4321d9dd72fbaac2bcd2  esp.zip' | sha256sum -c -
+ unzip -q esp.zip 'esp-idf-v5.4.2/*' -x '*/.git/*' '*/examples/*' '*/docs/*' '*/test_apps/*'
+ rm esp.zip
+fi
+if [[ ! -d xtensa-esp-elf ]]; then
+ curl -fsSL --retry 3 https://dl.espressif.com/github_assets/espressif/crosstool-NG/releases/download/esp-14.2.0_20241119/xtensa-esp-elf-14.2.0_20241119-x86_64-linux-gnu.tar.xz -o xt.tar.xz
+ echo 'e3e6dcf3d275c3c9ab0e4c8a9d93fd10e7efc035d435460576c9d95b4140c676  xt.tar.xz' | sha256sum -c -
+ tar xf xt.tar.xz
+ rm xt.tar.xz
+fi
+if [[ -n ${PID_LD:-} && ! -f xtensa-esp-elf/.patched ]]; then
+ while IFS= read -r -d '' file; do
+   if patchelf --print-interpreter "$file" >/dev/null 2>&1; then
+     patchelf --set-interpreter "$PID_LD" "$file"
+   fi
+ done < <(find xtensa-esp-elf -type f -executable -print0)
+ touch xtensa-esp-elf/.patched
+fi
+if [[ ! -e py/bin/python ]]; then python3 -m venv py; fi
+export IDF_PATH="$PWD/esp-idf-v5.4.2" IDF_PYTHON_ENV_PATH="$PWD/py"
+export PATH="$PWD/xtensa-esp-elf/bin:$PWD/py/bin:$PATH"
+export IDF_COMPONENT_MANAGER=0 IDF_SKIP_CHECK_SUBMODULES=1 IDF_TARGET=esp32s3
+if ! cmp -s ../tools/requirements.lock py/pinned; then
+ python -m pip install -r ../tools/requirements.lock
+ cp ../tools/requirements.lock py/pinned
+fi
+# An archive inside another git repository must never inherit the outer revision.
+sed -i 's/^    git_describe(idf_ver_git .*/    set(idf_ver_git v5.4.2)/' "$IDF_PATH/tools/cmake/build.cmake"
+echo "v5.4.2" > "$IDF_PATH/components/bootloader/subproject/version.txt"
+export ESP_ROM_ELF_DIR="$PWD/rom"
+if [[ ! -d rom ]]; then
+ curl -fsSL --retry 3 https://dl.espressif.com/github_assets/espressif/esp-rom-elfs/releases/download/20241011/esp-rom-elfs-20241011.tar.gz -o rom.tgz
+ echo '921f000164a421c7628fbfee55b173384aafaa51883adc65cd27bf9b0af9e9a9  rom.tgz' |sha256sum -c -
+ mkdir rom; tar xzf rom.tgz -C rom
+fi
+export IDF_TOOLS_PATH="$PWD"
+cp py/pinned espidf.constraints.v5.4.txt
+cd ../firmware
+cmake -B build -G Ninja -DPYTHON="$IDF_PYTHON_ENV_PATH/bin/python" -DIDF_TARGET=esp32s3 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build -j6
+mkdir -p ../dist/flash
+cp build/{bootloader/bootloader.bin,partition_table/partition-table.bin,pid.bin} ../dist/flash/
+sed -e "s|bootloader/||" -e "s|partition_table/||" build/flash_args >../dist/flash/flash_args
+python -m esptool --chip esp32s3 image_info build/pid.bin

@@ -1,0 +1,21 @@
+/.deps/
+/build/
+/dist/
+/result
+/companion/target/
+/firmware/build/
+/firmware/sdkconfig*
+!/firmware/sdkconfig.defaults
+/firmware/managed_components/
+*.bmp
+__pycache__/
+/original-28141.bin
+# Local profiles, hook backups and device dumps must stay off GitHub.
+*.pid-receipt
+*.pid-writing
+*.bin
+*.env
+.env.*
+settings.json
+history.json
+diagnostics.txt

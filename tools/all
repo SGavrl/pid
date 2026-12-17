@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+nix develop .#windows -c make windows
+nix develop .#firmware -c make firmware
+nix develop -c make release
