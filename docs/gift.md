@@ -12,11 +12,11 @@ An amber exclamation mark means the computer needs you. A red cross marks an err
 
 Tap **Scenes** to pick a favorite. Stay in **Night Shift**, work by the fire in **Pine Lodge**, or meet six tiny AI mascots in **Cloud Garden** and **Orbit**. Tap an island for details. In Orbit, tap a little mascot to see it up close, then tap its portrait for details. Swipe up or down to change the scenery. The screen remembers your choice.
 
-Swipe sideways for Terminal or Stats. The sliders at bottom right change brightness, sleep and the cast. Gift demo lets you meet everyone. Tap it again to stop. Look for **DEMO** whenever the office is showing pretend activity.
+Swipe sideways for Terminal or Stats. The sliders at bottom right change brightness, the clock and the cast. Gift demo lets you meet everyone. Tap it again to stop. Look for **DEMO** whenever the office is showing pretend activity.
 
 For a quiet desk, tap the **clock beside the sliders**. Swipe sideways to choose **Plain**, **Moon Lake** or **Sunrise**. Tap once to go back. The clock keeps all agent details and alerts hidden until you return.
 
-To show the clock automatically, tap the sliders, open **Screen saver**, set **When idle** to **Show clock** and choose a delay. You can also set **Start screen** to **Clock**. The computer sets the local time over USB. If you’re using a wall charger, set the time with the plus and minus buttons after powering up.
+After five quiet minutes the clock appears automatically. Your agents stay visible while working or waiting for permission, and the office returns when activity resumes. Tap the sliders and open **Screen saver** to choose a delay or **Stay on**. You can also set **Start screen** to **Clock**. The computer sets the local time over USB. If you’re using a wall charger, set the time with the plus and minus buttons after powering up.
 
 **OFF** means the computer and screen haven’t connected. Check the cable and tray icon. **LINK** with empty desks is normal until an agent reports something.
 

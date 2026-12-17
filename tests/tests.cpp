@@ -6,12 +6,14 @@ static void wireTests();
 static void exercise();
 static void sceneTests();
 static void clockTests();
+static void idleTests();
 static void churnTests();
 int main() {
   wireTests();
   exercise();
   sceneTests();
   clockTests();
+  idleTests();
   churnTests();
   App a;
   a.showDemo(9, 0);
@@ -36,10 +38,11 @@ int main() {
   a.tick(4000);
   assert(a.world.agents[0].state == State::Done);
   a.disconnect();
+  a.syncClock(3600, a.now);
   a.tick(400000);
-  assert(a.sleeping);
+  assert(a.clockVisible && a.idleClock);
   tap(100, 100);
-  assert(!a.sleeping);
+  assert(!a.clockVisible);
 }
 #include "protocol.hpp"
 #include <string>
@@ -117,11 +120,12 @@ static void exercise() {
   assert(!invalid.valid());
   a.settings.timeout = 1;
   a.disconnect();
+  a.syncClock(3600, a.now);
   a.tick(400000);
-  assert(a.sleeping);
+  assert(a.clockVisible && a.idleClock);
   a.touch(400, 30, true);
   a.touch(400, 30, false);
-  assert(!a.sleeping);
+  assert(!a.clockVisible);
   Receiver rx;
   unsigned seed = 33;
   for (int i = 0; i < 200000; i++) {
@@ -224,7 +228,7 @@ static void clockTests() {
   unsigned char oldPrefs[] = {1, 1, 2, 3, 2, 0, 2};
   std::memcpy((unsigned char *)&migrated, oldPrefs, sizeof oldPrefs);
   assert(migrated.valid() && migrated.scene == Scene::Garden && migrated.face == Face::Plain &&
-         !migrated.clockIdle);
+         migrated.timeout == 1);
   migrated.face = Face::Count;
   assert(!migrated.valid());
   Receiver rx;
@@ -271,8 +275,11 @@ static void clockTests() {
   assert(a.view == View::Saver);
   tap(381, 132);
   assert(a.settings.face == Face::Lake);
+  assert(a.settings.timeout == 1);
   tap(400, 244);
-  assert(a.settings.clockIdle && a.settings.timeout == 1);
+  assert(a.settings.timeout == 0);
+  tap(400, 244);
+  assert(a.settings.timeout == 1);
   tap(420, 330);
   assert(a.settings.hour12);
   tap(390, 395);
@@ -285,14 +292,17 @@ static void clockTests() {
   tap(280, 450);
   assert(a.view == View::Terminal);
   World w = a.world;
-  // USB snapshots and requests for permission cannot reset touch inactivity.
+  // Keep the current view during work, even without further touch input.
   for (int i = 1; i <= 149; ++i) {
     a.apply(w, 16000 + i * 2000);
     a.tick(16000 + i * 2000);
     assert(!a.clockVisible);
   }
   a.tick(316000);
-  assert(a.clockVisible && !a.sleeping);
+  assert(!a.clockVisible);
+  // An explicitly selected clock remains private even during work.
+  tap(662, 455);
+  assert(a.clockVisible && !a.idleClock);
   a.syncClock(7 * 3600 + 15 * 60, 316000);
   static Canvas before, after;
   for (int face = 0; face < int(Face::Count); ++face) {
@@ -314,13 +324,13 @@ static void clockTests() {
     a.settings.motion = 2;
   }
   a.apply(w, 317000);
-  assert(a.clockVisible && !a.sleeping);
+  assert(a.clockVisible && !a.idleClock);
   tap(210, 130);
   assert(!a.clockVisible && a.view == View::Terminal);
   tap(662, 455);
   assert(a.clockVisible);
   a.tick(317000 + 3600000);
-  assert(a.clockVisible && !a.sleeping);
+  assert(a.clockVisible && !a.idleClock);
   tap(60, 450);
   assert(a.view == View::Terminal && !a.clockVisible);
   a.settings.start = 3;
@@ -343,6 +353,60 @@ static void clockTests() {
   a.tick(a.now + 1000);
   a.draw(after);
   assert(memcmp(&before, &after, sizeof before));
+}
+
+static void idleTests() {
+  static_assert(sizeof(Settings) == 10);
+  constexpr uint64_t delay = 5 * 60000;
+  for (int oldMode : {0, 1}) {
+    App a;
+    a.settings.lastDelay = oldMode;
+    assert(a.settings.valid());
+    a.syncClock(36000, 0);
+    a.tick(delay - 1);
+    assert(!a.clockVisible);
+    a.tick(delay);
+    assert(a.clockVisible && a.idleClock);
+    a.tick(delay * 50);
+    assert(a.clockVisible && a.clockSeconds() >= 0);
+  }
+  for (State state : {State::Working, State::Thinking, State::Reading, State::Testing,
+                      State::Waiting, State::Error}) {
+    App a;
+    a.syncClock(7200, 0);
+    World jobs{};
+    jobs.count = 7;
+    for (int i = 0; i < jobs.count; ++i) {
+      jobs.agents[i].id = i + 1;
+      jobs.agents[i].state = State::Idle;
+    }
+    a.apply(jobs, 1000);
+    a.tick(delay);
+    assert(a.clockVisible && a.idleClock);
+    a.touch(120, 205, true);
+    jobs.agents[6].state = state;
+    a.apply(jobs, delay + 10);
+    a.touch(120, 205, false);
+    assert(!a.clockVisible && a.view == View::Office);
+    a.tick(delay * 10);
+    assert(!a.clockVisible);
+    // The countdown begins at the end of work, with or without idle heartbeats.
+    jobs.agents[6].state = State::Done;
+    a.apply(jobs, delay * 10);
+    jobs.agents[6].state = State::Unknown;
+    a.apply(jobs, delay * 11 - 1);
+    a.tick(delay * 11 - 1);
+    assert(!a.clockVisible);
+    a.tick(delay * 11);
+    assert(a.clockVisible && a.idleClock);
+  }
+  App a;
+  a.settings.timeout = 4;
+  a.saverTap(40, 120);
+  a.tick(delay * 10);
+  assert(!a.clockVisible && a.settings.timeout == 0);
+  a.saverTap(40, 120);
+  assert(a.settings.timeout == 4);
 }
 
 static void churnTests() {

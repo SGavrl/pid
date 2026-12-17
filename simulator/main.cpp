@@ -85,7 +85,7 @@ static void desktopTime(uint64_t stamp) {
 }
 static auto clockPrefs() {
   const auto &s = app.settings;
-  return std::array<uint8_t, 5>{uint8_t(s.face), s.hour12, s.clockIdle, s.timeout, s.start};
+  return std::array<uint8_t, 5>{uint8_t(s.face), s.hour12, s.lastDelay, s.timeout, s.start};
 }
 template <class T> static bool number(const std::string &v, T &n) {
   auto end = v.data() + v.size();
@@ -236,7 +236,7 @@ int main(int argc, char **argv) {
         auto settings = app.settings;
         settings.face = Face(fields[0]);
         settings.hour12 = fields[1];
-        settings.clockIdle = fields[2];
+        settings.lastDelay = fields[2];
         settings.timeout = fields[3];
         settings.start = fields[4];
         if (settings.valid())
@@ -324,7 +324,6 @@ int main(int argc, char **argv) {
         if (key == SDLK_s) {
           app.view = View::Scenes;
           app.touched = now;
-          app.sleeping = false;
           ++app.revision;
         }
         if (key == SDLK_RIGHT || key == SDLK_LEFT)
@@ -350,14 +349,12 @@ int main(int argc, char **argv) {
       }
     }
     bool drawn = display.refresh(app);
-    if (capture && !app.sleeping && !save("build/capture.png"))
+    if (capture && !save("build/capture.png"))
       fprintf(stderr, "Could not write build/capture.png\n");
-    if (drawn || redraw || app.sleeping) {
+    if (drawn || redraw) {
       SDL_RenderClear(r);
-      if (!app.sleeping) {
-        SDL_UpdateTexture(t, nullptr, screen, 1600);
-        SDL_RenderCopy(r, t, nullptr, nullptr);
-      }
+      SDL_UpdateTexture(t, nullptr, screen, 1600);
+      SDL_RenderCopy(r, t, nullptr, nullptr);
       SDL_RenderPresent(r);
     }
     count++;

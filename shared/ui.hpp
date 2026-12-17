@@ -66,6 +66,14 @@ struct World {
   Agent agents[Limit]{};
   Stats stats{};
   int count{};
+  bool needsDisplay() const {
+    for (int i = 0; i < count; ++i) {
+      auto &a = agents[i];
+      if (a.active() || a.state == State::Waiting || a.state == State::Error)
+        return true;
+    }
+    return false;
+  }
 };
 enum class Scene : uint8_t { Office, Lodge, Garden, Orbit, Count };
 enum class Face : uint8_t { Plain, Lake, Sunrise, Count };
@@ -77,13 +85,15 @@ struct Settings {
   uint8_t brightness = 3, timeout = 1, motion = 2, cast = 0, start = 0, privacy = 0;
   Scene scene = Scene::Office;
   Face face = Face::Plain;
-  uint8_t hour12 = 0, clockIdle = 0;
+  // Former sleep/clock flag (0 or 1). Both legacy values select five
+  // minutes when the timer is re-enabled. The stored layout is unchanged.
+  uint8_t hour12 = 0, lastDelay = 1;
   // Preserve the first four delay indices from the original NVS layout.
   static constexpr int minutes[] = {0, 5, 15, 30, 1, 60};
   static constexpr int options[] = {4, 6, 3, 6, 4, 2};
   bool valid() const {
     return brightness < 4 && timeout < 6 && motion < 3 && cast < 6 && start < 4 && privacy < 2 &&
-           scene < Scene::Count && face < Face::Count && clockIdle < 2 && hour12 < 2;
+           scene < Scene::Count && face < Face::Count && lastDelay < 6 && hour12 < 2;
   }
 };
 enum class View { Office, Terminal, Statistics, Settings, Details, Scenes, Saver };
@@ -103,8 +113,8 @@ struct App {
   Motion moves[Limit]{};
   View view = View::Office, detailReturn = View::Office;
   int page = 0, selected = 0, scenario = -1;
-  bool online = false, demo = false, diagnostics = false, sleeping = false, changed = false;
-  bool clockVisible = false, manualTime = false;
+  bool online = false, demo = false, diagnostics = false, changed = false;
+  bool clockVisible = false, idleClock = false, manualTime = false;
   uint32_t revision = 0;
   int localSeconds = -1, editMinutes = -1;
   uint64_t syncedAt = 0;

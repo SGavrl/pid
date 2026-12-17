@@ -43,7 +43,6 @@ void App::choose(Scene s) {
   settings.scene = s;
   view = View::Office;
   touched = now;
-  sleeping = false;
   ++revision;
 }
 void App::cycle(int step) {
@@ -141,19 +140,27 @@ void App::apply(const World &next, uint64_t time) {
       view = detailReturn;
   }
   memcpy(moves, updated, sizeof(moves));
+  const bool hadWork = world.needsDisplay();
   world = next;
   received = now = time;
   online = true;
   page = std::min(page, pages() - 1);
-  if (world.count) {
-    sleeping = false;
-    if (!settings.clockIdle && !clockVisible)
-      touched = time;
+  const bool hasWork = world.needsDisplay();
+  if (hasWork || hadWork)
+    touched = time;
+  if (hasWork && idleClock) {
+    // Never send a finger release meant for the clock to a desk below it.
+    if (px >= 0)
+      px = -2;
+    setClockVisible(false);
+    view = View::Office;
   }
 }
 void App::disconnect() {
   ++revision;
   online = false;
+  if (world.needsDisplay())
+    touched = now;
   world = {};
   std::fill_n(moves, Limit, Motion{});
   page = selected = 0;
@@ -167,7 +174,6 @@ void App::showDemo(int index, uint64_t time) {
   scenario = index;
   demo = true;
   now = touched = demoStart = time;
-  sleeping = false;
   if (index == 8)
     return;
   static const int sizes[] = {0, 1, 3, 6, 3, 3, 1, 4, 0, 10};
@@ -230,11 +236,9 @@ void App::tick(uint64_t time) {
       m.leaving = false;
   }
   if (!clockVisible && px == -1 && settings.timeout && now >= touched &&
-      now - touched >= Settings::minutes[settings.timeout] * 60000u) {
-    if (settings.clockIdle)
-      setClockVisible(true);
-    else if (!world.count)
-      sleeping = true;
+      now - touched >= Settings::minutes[settings.timeout] * 60000u && !world.needsDisplay()) {
+    setClockVisible(true);
+    idleClock = true;
   }
 }
 void App::touch(int x, int y, bool down) {
@@ -246,13 +250,6 @@ void App::touch(int x, int y, bool down) {
   x /= 2;
   y /= 2;
   touched = now;
-  if (sleeping) {
-    if (!down)
-      return;
-    setClockVisible(false);
-    px = -2;
-    return;
-  }
   if (down) {
     if (px == -1) {
       px = x;
@@ -569,8 +566,7 @@ void App::draw(Canvas &c) const {
     if (!settings.timeout)
       strcpy(saver, "Manual");
     else
-      snprintf(saver, sizeof saver, "%s / %d min", settings.clockIdle ? "Clock" : "Sleep",
-               Settings::minutes[settings.timeout]);
+      snprintf(saver, sizeof saver, "Clock / %d min", Settings::minutes[settings.timeout]);
     const char *opts[] = {brightness[settings.brightness], saver,
                           motion[settings.motion],         buf,
                           screens[settings.start],         settings.privacy ? "Hidden" : "Aliases",

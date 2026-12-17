@@ -12,7 +12,7 @@ Reference implementation in ESP-IDF/08_lvgl_Porting/main, waveshare_rgb_lcd_port
 |ST7262 RGB565 D0–4, D5–10, D11–15|B3–7 = 14,38,18,17,10 • G2–7 = 39,0,45,48,47,21 • R3–7 = 1,2,42,41,40|
 |VSYNC, HSYNC, DE, PCLK|3,46,5,7 • 16 MHz falling edge • both axes pulse 4, back 8, front 8 • bounce 10 lines|
 |GT911|SDA8 SCL9 400 kHz • drive IRQ4 low for 0x5D at reset, then poll 0x814E • no swap or mirrors|
-|CH422G|Write 01 to 24 hex. Output port 38 hex. EXIO1 CTP_RST, 2 DISP, 3 LCD_RST, 4 SDCS. EXIO0 and 5 share board inputs. Keep the example's reset values 2C → 2E. Mask only bit 2 for sleep. DISP is binary. Dim pixels in RGB565.|
+|CH422G|Write 01 to 24 hex. Output port 38 hex. EXIO1 CTP_RST, 2 DISP, 3 LCD_RST, 4 SDCS. EXIO0 and 5 share board inputs. Keep the example's reset values 2C → 2E. Keep DISP enabled after startup. Brightness scales the RGB565 pixels.|
 |Type C|VBUS 5 V, D− to GPIO19, D+ to 20 through zero-ohm links. Use [USB Serial/JTAG CDC](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/api-guides/usb-serial-jtag-console.html). A CH343 datasheet link alone does not establish a bridge on this path. Leave 43/44, TF 11–13, CAN 15/16, RTC IRQ6 and other interfaces unused.|
 
 The schematic warns about roughly 550 mA for the display and low-current ports. Use a data-capable cable and sufficiently powered PC port. Verify the delivered PCB, panel, current margin and actual USB enumeration before gifting.

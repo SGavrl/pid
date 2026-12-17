@@ -28,10 +28,6 @@ struct Touch {
   int x, y;
   bool down;
 };
-struct Preferences {
-  Settings settings;
-  bool sleep;
-};
 uint64_t ms() {
   return esp_timer_get_time() / 1000;
 }
@@ -106,10 +102,9 @@ void initTouch() {
 }
 void inputs(void *) {
   Touch current{};
-  Preferences pending{initialSettings, false};
+  Settings pending = initialSettings;
   bool ignoreUntilRelease = false;
-  Settings stored = pending.settings;
-  bool dark = false;
+  Settings stored = pending;
   uint64_t saveAt = 0;
   while (true) {
     const uint8_t addr[] = {0x81, 0x4e, 0};
@@ -142,17 +137,12 @@ void inputs(void *) {
     }
     if (xQueueReceive(preferences, &pending, 0) == pdTRUE)
       saveAt = ms() + 1500;
-    if (pending.sleep != dark) {
-      uint8_t bits = pending.sleep ? 0x2a : 0x2e;
-      if (i2c_master_transmit(outputs, &bits, 1, 30) == ESP_OK)
-        dark = pending.sleep;
-    }
     if (saveAt && ms() >= saveAt && storage) {
       saveAt = 0;
-      if (memcmp(&stored, &pending.settings, sizeof stored)) {
-        if (nvs_set_blob(storage, "prefs", &pending.settings, sizeof stored) == ESP_OK &&
+      if (memcmp(&stored, &pending, sizeof stored)) {
+        if (nvs_set_blob(storage, "prefs", &pending, sizeof stored) == ESP_OK &&
             nvs_commit(storage) == ESP_OK)
-          stored = pending.settings;
+          stored = pending;
         else
           saveAt = ms() + 30000;
       }
@@ -171,7 +161,6 @@ void ui(void *) {
   display->init(flush);
   unsigned frames = 0;
   uint64_t stamp = ms();
-  bool dark = false;
   while (true) {
     auto begin = esp_timer_get_time();
     auto t = ms();
@@ -190,11 +179,9 @@ void ui(void *) {
     Touch sample;
     while (xQueueReceive(touches, &sample, 0) == pdTRUE)
       app.touch(sample.x, sample.y, sample.down);
-    if (app.changed || app.sleeping != dark) {
-      Preferences prefs{app.settings, app.sleeping};
-      xQueueOverwrite(preferences, &prefs);
+    if (app.changed) {
+      xQueueOverwrite(preferences, &app.settings);
       app.changed = false;
-      dark = prefs.sleep;
     }
     display->refresh(app);
     ++frames;
@@ -232,7 +219,7 @@ extern "C" void app_main() {
   }
   initialSettings = app.settings;
   touches = xQueueCreate(12, sizeof(Touch));
-  preferences = xQueueCreate(1, sizeof(Preferences));
+  preferences = xQueueCreate(1, sizeof(Settings));
   if (!touches || !preferences)
     abort();
   if (xTaskCreatePinnedToCore(inputs, "touch", 4096, nullptr, 3, nullptr, 0) != pdPASS ||

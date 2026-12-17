@@ -58,17 +58,18 @@ Flash is DIO 80 MHz, 16 MiB. Remaining flash is unallocated. Firmware uses octal
 - [x] Program and verify all three flash offsets. Confirm pid boots and responds to the USB handshake and heartbeats.
 - [x] Verify automatic Linux discovery, a sustained connection through multiple heartbeats and reconnection after restarting the companion.
 - [ ] Confirm PSRAM in use and stable 800 × 480 output. Check color order, sync, orientation, edges, flicker and tearing.
-- [ ] Confirm GT911 address and tap all corners. Check swipes, day-long touch responsiveness and I2C recovery after sleep. Test binary backlight gating, pixel dimming, tap-to-wake and settings after unplugging.
+- [ ] Confirm GT911 address and tap all corners. Check swipes, day-long touch responsiveness, brightness, continuous backlight and settings after unplugging.
 - [ ] Choose all four scenes. Check the Orbit portrait strip and Cloud Garden island taps, swipe directions, scene persistence across power cycles and migration from a six-byte preference record. Compare legibility and animation with six agents in every scene.
-- [ ] Test the clock with no USB data and set time manually. Verify sync from the PC, midnight and DST adjustments, clock-only startup, idle delay during active work, swipe across all faces and single-tap return. Disconnect data while maintaining power, then measure time drift. Recheck preferences after complete power loss.
+- [ ] Test the clock with no USB data and set time manually. Verify sync from the PC, midnight and DST adjustments, clock-only startup, the five-minute idle clock, return on new work, no timeout during activity, swipe across all faces and single-tap return. Disconnect data while maintaining power, then measure time drift. Recheck preferences after complete power loss.
 - [ ] Confirm Windows 10 and 11 enumeration, VID/PID and CDC port. Test identification, no activity until hooks arrive, unplug/replug, reboot, suspend and resume with several Espressif devices attached.
 - [ ] Send 24 sessions at 10 snapshots per second. Check for partial updates, lost serial data and missed heartbeats alongside touch input. Stop the host for eight seconds, verify stale sessions disappear, then reconnect. Hold one finger down while adding and releasing a second. Confirm the canceled gesture never opens a view.
 - [ ] Tap the logo. Record update rate, frame time, free internal RAM, PSRAM, largest internal block and queue depth. Run six agents and overflow for 24 hours. Check watchdog, heat, retained heap and brightness at a real desk.
 - [ ] Check that long names, failed jobs, permission requests and inferred states match the PC. Confirm touches cannot send approval or control traffic. Ensure demo is off after reboot.
 
-## Windows and provider checks · pending on target systems
+## Windows and provider checks
 
-- [ ] Run CI on native Windows and repeat `tests/windows.ps1 -Exe .\pid.exe` on representative desktops with pid closed. It launches a disposable copy and measures 30 seconds of idle CPU and working set. Targets are under 1% of one core and under 30 MiB.
+- [x] Run checkout installation, event fixtures, duplicate-instance and idle performance checks in Windows Server 2022 CI.
+- [ ] Repeat `tests/windows.ps1 -Exe .\pid.exe` on representative desktops with pid closed. It launches a disposable copy and measures 30 seconds of idle CPU and working set. Targets are under 1% of one core and under 30 MiB.
 - [ ] Exercise tray, Explorer restart, launch at login, portable and installed paths with spaces/Unicode, settings reload and removal without elevation.
 - [x] Run the Windows executable under Wine against provider fixtures and separately verify a physical USB link through a mapped COM port.
 - [ ] On Windows, exit Gift demo. Record the tray counts, run one task each in Codex CLI, Claude Code and OpenCode, and check the correct counter rises and Terminal shows the matching provider. Repeat with concurrent sessions and after restart.

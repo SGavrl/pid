@@ -65,13 +65,15 @@ Every demo view showing agent data has an amber DEMO tag. Settings → Gift demo
 
 ## Clock and screen saver
 
-Tap the clock beside the sliders or press **C**. Tap once or press **C** again to return. The clock hides all agent data, alerts, badges, diagnostics and navigation while the monitor keeps receiving updates. New events never dismiss the clock. Swipe sideways or press **← / →** to switch faces while the clock is showing.
+Tap the clock beside the sliders or press **C**. Tap once or press **C** again to return. The clock hides all agent data, alerts, badges, diagnostics and navigation while the monitor keeps receiving updates. A clock opened manually stays visible until you dismiss it. Swipe sideways or press **← / →** to switch faces while the clock is showing.
 
 | [Plain](tests/golden/clock-plain.png) | [Moon Lake](tests/golden/clock-lake.png) | [Sunrise](tests/golden/clock-sunrise.png) |
 | --- | --- | --- |
 | ![Plain clock](tests/golden/clock-plain.png) | ![Cabin by moonlight](tests/golden/clock-lake.png) | ![Sunrise by the lighthouse](tests/golden/clock-sunrise.png) |
 
-Under **Settings → Screen saver**, select a face and 12- or 24-hour time. Tap **When idle** to cycle through **Sleep when empty** (the default), **Show clock** after no touch, and **Stay on**. Tap **Delay** for 1, 5, 15, 30 or 60 minutes. Automatic clock mode works even during active sessions. **Settings → Start screen → Clock** starts directly on the clock.
+By default pid shows the clock after **five idle minutes**. Active work, permission requests and errors keep the current view on screen, even on another floor. The delay starts when the last of those clears. New work or an alert brings the office back from the automatic clock. The backlight stays on.
+
+Under **Settings → Screen saver**, choose a face and 12- or 24-hour time. Tap **When idle** to switch between **Show clock** and **Stay on**. Tap **Delay** for 1, 5, 15, 30 or 60 minutes. **Settings → Start screen → Clock** opens a clock that stays visible until tapped.
 
 The native simulator reads the Linux desktop time. The board receives local time from the companion every two seconds over USB and keeps ticking while powered. Without a time source, set the hours and minutes on the screen. Manual time resets on loss of power. The next USB time sync takes precedence.
 
@@ -123,9 +125,9 @@ This is the live metadata input. Use the labelled demos to show fictional work. 
 ## Inside
 
 * `shared/` owns state, input, animation timing, rendering and the bounded protocol. `assets/` contains original indexed sprite layers and bitmap type. One logical pixel becomes a 2 × 2 square.
-* `firmware/` drives the RGB panel and USB Serial/JTAG. A second FreeRTOS task polls touch, switches the backlight and persists settings. Only the UI task calls LVGL. PSRAM holds the RGB565 scanout, two 400 × 240 canvases and a 12-line LVGL buffer. Changed spans are invalidated in bands. No rendered frames cross USB.
+* `firmware/` drives the RGB panel and USB Serial/JTAG. A second FreeRTOS task polls touch and persists settings. Only the UI task calls LVGL. PSRAM holds the RGB565 scanout, two 400 × 240 canvases and a 12-line LVGL buffer. Changed spans are invalidated in bands. No rendered frames cross USB.
 * `companion/` contains the Rust aggregator, serial link, opt-in providers and Win32 tray. The release has a portable Windows executable, optional per-user installation scripts, Linux development binaries, board images, guides, notices and checksums.
 
 To refresh the installer in a checkout after changing the companion, run `tools/all`, then `nix develop -c tools/release --update-checkout`. Review and commit the updated `windows/` files with the companion changes. The Linux CI job checks the input and binary hashes. Windows CI runs the installer from a temporary directory and tests both the bundled and freshly compiled executables with isolated provider fixtures.
 
-The release is unsigned. Build and simulation evidence is recorded separately from the outstanding Windows, provider and physical tests. Complete the [checklist](docs/hardware.md) before gifting.
+The release is unsigned. Build and simulation evidence is recorded separately from the outstanding desktop, live provider and physical tests. Complete the [checklist](docs/hardware.md) before gifting.

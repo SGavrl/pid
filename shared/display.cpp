@@ -34,8 +34,6 @@ void Display::init(void (*flush)(lv_disp_drv_t *, const lv_area_t *, lv_color_t 
 bool Display::refresh(const App &app) {
   lv_tick_inc(uint32_t(app.now - last));
   last = app.now;
-  if (app.sleeping)
-    return false;
   // Most poses last several frames. Only walk cycles need the full 25 Hz.
   bool moving = false;
   for (const auto &motion : app.moves)

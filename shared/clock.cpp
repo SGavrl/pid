@@ -25,7 +25,7 @@ int App::clockSeconds() const {
 void App::setClockVisible(bool visible) {
   clockVisible = visible;
   editMinutes = visible && localSeconds < 0 ? 0 : -1;
-  sleeping = false;
+  idleClock = false;
   touched = now;
   ++revision;
 }
@@ -370,9 +370,7 @@ void App::drawSaver(Canvas &c) const {
   const char *labels[] = {"When idle", "Delay", "Time format"};
   char buf[16];
   snprintf(buf, sizeof buf, "%d min", Settings::minutes[settings.timeout]);
-  const char *values[] = {!settings.timeout    ? "Stay on"
-                          : settings.clockIdle ? "Show clock"
-                                               : "Sleep when empty",
+  const char *values[] = {settings.timeout ? "Show clock" : "Stay on",
                           settings.timeout ? buf : "Off", settings.hour12 ? "12 hour" : "24 hour"};
   for (int i = 0; i < 3; i++) {
     int y = 119 + i * 23;
@@ -398,13 +396,10 @@ void App::saverTap(int x, int y) {
       return;
     settings.face = Face(i);
   } else if (y < 134) {
-    if (!settings.timeout) {
-      settings.timeout = 1;
-      settings.clockIdle = 0;
-    } else if (!settings.clockIdle)
-      settings.clockIdle = 1;
+    if (!settings.timeout)
+      settings.timeout = settings.lastDelay ? settings.lastDelay : 1;
     else {
-      settings.clockIdle = 0;
+      settings.lastDelay = settings.timeout;
       settings.timeout = 0;
     }
   } else if (y < 157) {
