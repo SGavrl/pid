@@ -34,6 +34,16 @@ jobs:
         run: ./tests/checkout.ps1
       - name: Check the bundled executable with all three provider fixtures
         run: python tests/windows_detection.py windows/pid.exe
+      - name: Test the bundled executable with Codex CLI and a local model fixture
+        timeout-minutes: 5
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'codex.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'codex-cli'
+          $file = 'codex-x86_64-pc-windows-msvc.exe'
+          Invoke-WebRequest "https://github.com/openai/codex/releases/download/rust-v0.178.0/$file.zip" -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip).Hash -ne '643ded08193b3212796d5674532ddc4d0b0ea070c7a1148f694ab60acb3ff675') { throw 'Codex CLI digest mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          python tests/codex_cli.py windows/pid.exe (Join-Path $dir $file)
       - run: rustup toolchain install 1.91.1 --profile minimal
       - run: cargo +1.91.1 test --locked --manifest-path companion/Cargo.toml
       - run: cargo +1.91.1 build --locked --release --manifest-path companion/Cargo.toml
