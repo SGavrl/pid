@@ -206,24 +206,31 @@ pub fn path(name: &str) -> io::Result<PathBuf> {
     }
     Ok(p)
 }
-fn entry(name: &str, exe: &str, windows: bool) -> io::Result<Value> {
-    if exe.contains(['\r', '\n', '"']) || windows && name == "codex" && exe.contains(['%', '!']) {
+pub(crate) fn entry(name: &str, exe: &str, windows: bool) -> io::Result<Value> {
+    if exe.contains(['\r', '\n', '"']) {
         return Err(error("Unsupported characters in application path"));
     }
-    let q = if windows && name == "codex" {
-        format!("\"{exe}\"")
-    } else if windows {
+    // Native Codex starts the user's PowerShell with -Command. A quoted
+    // string alone evaluates to a path instead of invoking that executable.
+    let q = if windows {
         format!("& '{}'", exe.replace('\'', "''"))
     } else {
         format!("'{}'", exe.replace('\'', "'\\''"))
     };
-    let cmd = format!("{q} hook {name}");
+    let mut cmd = format!("{q} hook {name}");
+    if windows && name == "codex" {
+        // A pipeline waits for GUI-subsystem executables in Windows PowerShell.
+        cmd.push_str(" | Out-Null");
+    }
     Ok(match name {
         "cursor" => json!({"command":cmd,"timeout":2}),
         "claude" => {
             json!({"hooks":[{"type":"command","command":exe,"args":["hook","claude"],"timeout":2,"async":true}]})
         }
-        _ => json!({"hooks":[{"type":"command","command":cmd,"timeout":2,"async":true}]}),
+        "codex" => json!({"hooks":[{"type":"command","command":cmd,"timeout":5,"async":true,
+            "statusMessage":"pid - update desk display"}]}),
+        "opencode" => json!({"hooks":[{"type":"command","command":cmd,"timeout":2,"async":true}]}),
+        _ => return Err(error("Unknown provider")),
     })
 }
 fn edit(mut doc: Value, name: &str, entry: &Value, original: Option<&Value>) -> io::Result<Value> {
@@ -438,7 +445,9 @@ fn validate(record: &Receipt, name: &str) -> io::Result<()> {
     let text = command["command"].as_str().ok_or_else(invalid)?;
     if text.is_empty()
         || (name == "claude" && command["args"] != json!(["hook", "claude"]))
-        || (name != "claude" && !text.ends_with(&format!(" hook {name}")))
+        || (name != "claude"
+            && !text.ends_with(&format!(" hook {name}"))
+            && !(name == "codex" && text.ends_with(" hook codex | Out-Null")))
     {
         return Err(invalid());
     }
@@ -531,6 +540,57 @@ fn change(p: &Path, name: &str, exe: &str, install: bool) -> io::Result<()> {
     }
     Ok(())
 }
+/// Only migrate the original cmd.exe template when the user confirms. Refuse
+/// edited files rather than guessing which user entries should be replaced.
+#[cfg(any(windows, test))]
+fn legacy_codex(path: &Path, exe: &str, apply: bool) -> io::Result<bool> {
+    let backup = receipt(path);
+    let Some(raw) = read_optional(&backup, 8 * 1024 * 1024)? else {
+        return Ok(false);
+    };
+    let old: Receipt = serde_json::from_slice(&raw)?;
+    let legacy = json!({"hooks":[{"type":"command","command":format!("\"{exe}\" hook codex"),"timeout":2,"async":true}]});
+    if old.entry != legacy {
+        return Ok(false);
+    }
+    validate(&old, "codex")?;
+    if !apply {
+        return Ok(true);
+    }
+    let original = parse_config(old.before.as_str().unwrap_or("{}"))?;
+    let previous = serde_json::to_vec_pretty(&edit(original.clone(), "codex", &legacy, None)?)?;
+    if path.is_symlink()
+        || backup.is_symlink()
+        || read_optional(path, 2097152)?.as_deref() != Some(&previous)
+    {
+        return Err(error("Codex hooks changed since setup. Files left untouched. Review /hooks, then turn Codex CLI off and back on in pid to refresh it."));
+    }
+    let next = entry("codex", exe, true)?;
+    let updated = serde_json::to_string_pretty(&edit(original, "codex", &next, None)?)?;
+    if updated.len() > 2097152 {
+        return Err(error("Resulting config too large"));
+    }
+    let record = serde_json::to_vec(&json!({"provider":"codex", "before":old.before,
+                                            "installed":hash(&updated), "entry":next}))?;
+    replace(&backup, Some(&raw), Some(&record))?;
+    if let Err(e) = replace(path, Some(&previous), Some(updated.as_bytes())) {
+        replace(&backup, Some(&record), Some(&raw))?;
+        return Err(e);
+    }
+    Ok(true)
+}
+
+#[cfg(windows)]
+pub fn update_codex(apply: bool) -> io::Result<bool> {
+    legacy_codex(
+        &path("codex")?,
+        env::current_exe()?
+            .to_str()
+            .ok_or_else(|| error("Application path"))?,
+        apply,
+    )
+}
+
 pub fn configure(name: &str, install: bool) -> io::Result<()> {
     change(
         &path(name)?,
@@ -544,6 +604,50 @@ pub fn configure(name: &str, install: bool) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn windows_upgrade_only_replaces_owned_hooks_with_consent() {
+        let dir = env::temp_dir().join(format!("pid-upgrade-{}-{}", std::process::id(), now()));
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("hooks.json");
+        let backup = receipt(&file);
+        let exe = r"C:\Users\Pat's PC\pid.exe";
+        let input = "{ \"hooks\": { \"Stop\": [{\"hooks\": [{\"command\": \"existing\"}]}] } }";
+        let legacy = json!({"hooks":[{"type":"command","command":format!("\"{exe}\" hook codex"),"timeout":2,"async":true}]});
+        let previous = serde_json::to_string_pretty(
+            &edit(parse_config(input).unwrap(), "codex", &legacy, None).unwrap(),
+        )
+        .unwrap();
+        let raw = serde_json::to_vec(
+            &json!({"provider":"codex","before":input,"installed":hash(&previous),"entry":legacy}),
+        )
+        .unwrap();
+        fs::write(&backup, &raw).unwrap();
+        fs::write(&file, &previous).unwrap();
+        assert!(legacy_codex(&file, exe, false).unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), previous);
+        assert!(!legacy_codex(&file, "other.exe", true).unwrap());
+        let changed = format!("{previous} ");
+        fs::write(&file, &changed).unwrap();
+        assert!(legacy_codex(&file, exe, true).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+        assert_eq!(fs::read(&backup).unwrap(), raw);
+        fs::write(&file, &previous).unwrap();
+        assert!(legacy_codex(&file, exe, true).unwrap());
+        assert!(!legacy_codex(&file, exe, false).unwrap());
+        let now = parse_config(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(now["hooks"]["Stop"][0]["hooks"][0]["command"], "existing");
+        for k in events("codex") {
+            assert_eq!(
+                now["hooks"][*k].as_array().unwrap().last().unwrap(),
+                &entry("codex", exe, true).unwrap()
+            );
+        }
+        change(&file, "codex", exe, false).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), input);
+        assert!(!backup.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn redaction() {
         for provider in ["codex", "claude"] {
@@ -577,10 +681,12 @@ mod tests {
             entry("claude", exe, true).unwrap()["hooks"][0]["command"],
             exe
         );
-        assert!(entry("codex", exe, true).unwrap()["hooks"][0]["command"]
-            .as_str()
-            .unwrap()
-            .starts_with('"'));
+        let codex = &entry("codex", exe, true).unwrap()["hooks"][0];
+        assert_eq!(
+            codex["command"],
+            r"& 'C:\Users\O''Brien\a b\pid.exe' hook codex | Out-Null"
+        );
+        assert_eq!(codex["statusMessage"], "pid - update desk display");
         let tmp = env::temp_dir().join(format!("pid-test-{}-{}", std::process::id(), now()));
         fs::create_dir(&tmp).unwrap();
         let file = tmp.join("settings.json");

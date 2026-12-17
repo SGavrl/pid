@@ -113,6 +113,45 @@ unsafe fn notify(hwnd: HWND, add: bool) {
 fn installed(name: &str) -> bool {
     hooks::path(name).is_ok_and(|p| hooks::receipt(&p).exists())
 }
+fn review_codex() {
+    message("Restart Codex. Open /hooks and review the nine entries called 'pid - update desk display'.\n\nTrust the ones pointing to your installed pid.exe. Send a new prompt, then reopen the tray menu to check the event count.", MB_OK | MB_ICONINFORMATION);
+}
+fn offer_update() -> io::Result<bool> {
+    if !hooks::update_codex(false)? {
+        return Ok(false);
+    }
+    let path = hooks::path("codex")?;
+    if message(&format!("Update pid's Codex hooks for PowerShell?\n\nThis replaces the nine older pid commands in {}. Other hooks are preserved. You will need to review pid again in /hooks.",path.display()),MB_YESNO|MB_DEFBUTTON2)==IDYES {
+        if !hooks::update_codex(true)? {
+            return Err(io::Error::other("Codex configuration changed. Please check the tray menu again."));
+        }
+        review_codex();
+    }
+    Ok(true)
+}
+fn check_codex() -> io::Result<()> {
+    if offer_update()? {
+        return Ok(());
+    }
+    let variable =
+        |key: &str, rel: &str| std::env::var_os(key).map(|base| PathBuf::from(base).join(rel));
+    let cli = [
+        variable("LOCALAPPDATA", "Microsoft/WinGet/Links/codex.exe"),
+        variable("ProgramFiles", "WinGet/Links/codex.exe"),
+        variable("LOCALAPPDATA", "Programs/OpenAI/Codex/bin/codex.exe"),
+    ].into_iter().flatten().find(|p|p.is_absolute() && p.is_file()).ok_or_else(||io::Error::other(
+        "Could not find the WinGet or standalone Codex CLI. In your Codex terminal, open /hooks and review the pid entries."
+    ))?;
+    if message(&format!("Check which pid hooks Codex has loaded?\n\n{}\n\nThis starts the local CLI to list hooks. It sends no prompt and changes no permissions.",cli.display()),MB_YESNO|MB_DEFBUTTON2)==IDYES {
+        std::thread::spawn(move || {
+            match codex_check::inspect(&cli) {
+                Ok(result) => { message(&result,MB_OK|MB_ICONINFORMATION); }
+                Err(e) => { message(&e.to_string(),MB_OK|MB_ICONERROR); }
+            }
+        });
+    }
+    Ok(())
+}
 fn select(action: i32) -> io::Result<()> {
     match action {
         1..=4 => {
@@ -124,9 +163,22 @@ fn select(action: i32) -> io::Result<()> {
             } else {
                 "Remove pid activity hooks from"
             };
-            if message(&format!("{detail} {}?\n\nRestart the agent after this change. For Codex, review the entries in /hooks.",path.display()),MB_YESNO|MB_DEFBUTTON2)==IDYES{hooks::configure(name,enable)?;}
+            if message(
+                &format!(
+                    "{detail} {}?\n\nRestart the agent after this change.",
+                    path.display()
+                ),
+                MB_YESNO | MB_DEFBUTTON2,
+            ) == IDYES
+            {
+                hooks::configure(name, enable)?;
+                if name == "codex" && enable {
+                    review_codex();
+                }
+            }
         }
         5 => set_login(!login())?,
+        10 => check_codex()?,
         6 | 7 => {
             let program = PathBuf::from(
                 std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
@@ -186,6 +238,7 @@ unsafe fn menu(hwnd: HWND) {
     }
     AppendMenuW(m, MF_SEPARATOR, 0, null());
     item(5, "Launch at login", login());
+    item(10, "Check Codex", false);
     item(6, "Edit settings", false);
     item(8, "Reload settings", false);
     item(7, "Diagnostics", false);
@@ -284,6 +337,10 @@ pub fn run(socket: UdpSocket) -> io::Result<()> {
         });
         if new {
             message("Your office is ready.\n\nPlug in the display with a USB data cable. Click the green terminal icon near the clock and choose the agents you want to watch. Each integration asks before changing any files.\n\nEverything stays on this computer and your display.",MB_OK|MB_ICONINFORMATION);
+        } else if installed("codex") {
+            if let Err(e) = offer_update() {
+                report(e);
+            }
         }
         let mut msg = zeroed();
         loop {

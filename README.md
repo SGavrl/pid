@@ -17,8 +17,10 @@ cd pid
 ```
 
 1. Plug in the display with a USB-C **data** cable. Exit **Settings → Gift demo** if the office says **DEMO**. Look for **LINK**.
-2. Click the green terminal icon by the Windows clock. It may be behind the **^** arrow. Select **Codex CLI**, **Claude Code** or **OpenCode** and confirm each integration you want. Restart those tools, including the OpenCode server. Review and trust pid's entries in Codex using `/hooks`.
+2. Click the green terminal icon by the Windows clock. It may be behind the **^** arrow. Select **Codex CLI**, **Claude Code** or **OpenCode** and confirm each integration you want. Restart those tools, including the OpenCode server. In Codex, type `/hooks` and review the nine **pid - update desk display** entries. Trust only the ones that point to your installed pid.exe.
 3. Start a task in one tool. Reopen the tray menu and check its **event count** goes up. Tap **Terminal** on the display to see the provider and project. Repeat with each tool. Choose **Launch at login** if you want automatic startup.
+
+**Already checked Codex CLI but saw no events?** Quit pid from the tray, close Codex and run the latest **Install.cmd**. Accept **Update pid's Codex hooks for PowerShell?** when prompted. Start Codex and review the changed entries in `/hooks`. Choose **Check Codex** in the tray to check trust. **Ready 9** means the hooks are enabled and trusted. Send a new prompt to verify delivery. [Troubleshooting](docs/integrations.md#codex-on-windows)
 
 The app lives in `%LOCALAPPDATA%\pid\bin` and appears as **pid - Night Shift** in Start. You can move or delete the downloaded folder after installation. You don't need a compiler, Python, Node.js or a firmware update to use the companion. Windows may warn about this unsigned build. Check the source of the download before running it.
 
@@ -128,6 +130,6 @@ This is the live metadata input. Use the labelled demos to show fictional work. 
 * `firmware/` drives the RGB panel and USB Serial/JTAG. A second FreeRTOS task polls touch and persists settings. Only the UI task calls LVGL. PSRAM holds the RGB565 scanout, two 400 × 240 canvases and a 12-line LVGL buffer. Changed spans are invalidated in bands. No rendered frames cross USB.
 * `companion/` contains the Rust aggregator, serial link, opt-in providers and Win32 tray. The release has a portable Windows executable, optional per-user installation scripts, Linux development binaries, board images, guides, notices and checksums.
 
-To refresh the installer in a checkout after changing the companion, run `tools/all`, then `nix develop -c tools/release --update-checkout`. Review and commit the updated `windows/` files with the companion changes. The Linux CI job checks the input and binary hashes. Windows CI runs the installer from a temporary directory and tests both the bundled and freshly compiled executables with isolated provider fixtures.
+To refresh the installer in a checkout after changing the companion, run `tools/all`, then `nix develop -c tools/release --update-checkout`. Review and commit the updated `windows/` files with the companion changes. The Linux CI job checks the input and binary hashes. Windows CI runs the installer from a temporary directory and tests both the bundled and freshly compiled executables with isolated provider fixtures. The bundled executable also runs against a pinned native Codex CLI with a local test model and disposable settings.
 
 The release is unsigned. Build and simulation evidence is recorded separately from the outstanding desktop, live provider and physical tests. Complete the [checklist](docs/hardware.md) before gifting.

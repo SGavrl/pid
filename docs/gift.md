@@ -4,9 +4,9 @@ There’s a little office inside this screen. Each desk belongs to one of your c
 
 1. Plug the display into your computer with a USB-C **data** cable.
 2. On Windows, open the cloned folder or extract the ZIP. Double-click **Install.cmd**. Look for a green terminal prompt beside the clock, possibly under the small up arrow.
-3. Click that icon and choose the tools you use. Confirm each one and restart the tool. In Codex, open **/hooks** and review the new entries. Turn on **Launch at login** if you’d like pid to start with Windows.
+3. Click that icon and choose the tools you use. Confirm each one and restart the tool. In Codex, open **/hooks** and review the nine **pid - update desk display** entries. Trust the ones pointing to your installed pid.exe. Turn on **Launch at login** if you’d like pid to start with Windows.
 
-Start a task and watch someone walk in. To check each connection, reopen the tray menu. The event count beside the tool you used should go up. If Codex stays at **No events yet**, review pid in **/hooks**. If you use OpenCode, restart its server too.
+Start a task and watch someone walk in. To check each connection, reopen the tray menu. The event count beside the tool you used should go up. If Codex stays at **No events yet**, click **Check Codex** in the tray. Review any pending pid entries in **/hooks**. If you use OpenCode, restart its server too.
 
 An amber exclamation mark means the computer needs you. A red cross marks an error. A blue plus marks a finished turn. A small tilde means the activity is an estimate. Tap a desk for details. Any decisions stay on your computer.
 

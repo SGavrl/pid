@@ -281,6 +281,13 @@ impl Engine {
             clean(self.config.aliases.get(&e.project).unwrap_or(&e.project))
         };
         if let Some(s) = self.items.iter_mut().find(|s| s.id == id) {
+            // Codex runs command hooks asynchronously. SessionStart can arrive
+            // after UserPromptSubmit or even Stop for the very same thread.
+            // It carries no evidence that existing work has become idle.
+            if e.provider == Provider::Codex && e.operation == Op::Session && e.state == State::Idle
+            {
+                return false;
+            }
             if e.time < s.last
                 || (e.seq != 0 && e.seq <= s.seq)
                 || (stamp != 0 && s.recent.contains(&stamp))
@@ -491,6 +498,28 @@ mod tests {
             tokens: None,
             event_id: String::new(),
         }
+    }
+    #[test]
+    fn late_codex_start_does_not_hide_work_or_reopen_a_finished_turn() {
+        let mut engine = Engine::default();
+        let mut prompt = event(1);
+        prompt.provider = Provider::Codex;
+        prompt.state = State::Thinking;
+        prompt.seq = 0;
+        let mut start = prompt.clone();
+        start.operation = Op::Session;
+        start.state = State::Idle;
+        assert!(engine.accept(prompt.clone(), 10));
+        assert!(!engine.accept(start.clone(), 100));
+        assert_eq!(engine.items[0].event.state, State::Thinking);
+        assert_eq!(engine.items[0].last, 10);
+        let mut stop = prompt.clone();
+        stop.state = State::Done;
+        assert!(engine.accept(stop, 110));
+        assert!(!engine.accept(start, 130));
+        assert_eq!(engine.items[0].event.state, State::Done);
+        assert!(engine.accept(prompt, 140));
+        assert_eq!(engine.stats.done, 1);
     }
     #[test]
     fn bounded_concurrency() {

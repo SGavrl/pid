@@ -1,5 +1,5 @@
 """Run the Windows executable through a private profile and the stdout transport.
-Requires Python and Node on the development runner only. No hook installation.
+Requires Python and Node on the development runner only. Profiles are disposable.
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -31,8 +31,9 @@ def hook(provider, name, session, project, **extras):
     args = prefix + [str(exe), "hook", provider]
     if provider == "codex":
         if windows:
-            # Codex uses COMSPEC /C with outer quotes and a quoted exe path.
-            args = f'"{os.environ["COMSPEC"]}" /C ""{exe}" hook codex"'
+            # Test the actual generated command with both generations of PowerShell.
+            shell = "powershell.exe" if session == "secret-a" else "pwsh.exe"
+            args = [shell, "-NoProfile", "-Command", commands[name]]
         else:
             # Wine's Unix launcher escapes raw /C command strings. Use cmd
             # to execute the same quoted path and arguments in a batch file.
@@ -40,7 +41,8 @@ def hook(provider, name, session, project, **extras):
     payload = json.dumps(event).encode()
     r = subprocess.run(args, input=payload, capture_output=True, timeout=8,
                        env=env, cwd=folder)
-    assert r.returncode == 0 and r.stdout.strip() == b"{}", (provider, r)
+    expected = b"" if windows and provider == "codex" else b"{}"
+    assert r.returncode == 0 and r.stdout.strip() == expected, (provider, r)
     assert not r.stderr, r.stderr
 
 
@@ -72,13 +74,18 @@ def snapshot(size, predicate=lambda rows: True):
 
 with tempfile.TemporaryDirectory(dir=root) as temp:
     home = Path(temp).resolve()
-    folder = home / "office & café"
+    folder = home / "dev's office & café"
     folder.mkdir()
     exe = folder / "pid.exe"
     shutil.copyfile(source, exe)
     (home / "settings.json").write_text("{}", encoding="utf-8")
-    env = dict(os.environ, PID_HOME=winpath(home))
-    if not windows:
+    env = dict(os.environ, PID_HOME=winpath(home), CODEX_HOME=winpath(home))
+    if windows:
+        subprocess.run([exe, "install", "codex"], check=True, env=env, timeout=8)
+        config = json.loads((home / "hooks.json").read_text(encoding="utf-8"))
+        commands = {event: groups[0]["hooks"][0]["command"]
+                    for event, groups in config["hooks"].items()}
+    else:
         (folder / "codex-probe.cmd").write_text('@echo off\n"%~dp0pid.exe" hook codex\n',encoding="ascii")
     events = json.loads(subprocess.check_output(["node", "tests/opencode.mjs", "--json"],timeout=10))
     lines = Queue()

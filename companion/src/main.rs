@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod codex_check;
 mod hooks;
 mod model;
 #[cfg(windows)]
@@ -179,6 +180,18 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let action = args.get(1).map(String::as_str).unwrap_or("");
     match action {
+        "check-codex" => {
+            let Some(cli) = args.get(2) else {
+                std::process::exit(2)
+            };
+            match codex_check::inspect(Path::new(cli)) {
+                Ok(report) => println!("{report}"),
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         "unconfigure" => {
             // Keep the same instance lock as the tray until removal finishes.
             let Ok(_guard) = UdpSocket::bind(ENDPOINT) else {

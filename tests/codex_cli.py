@@ -63,12 +63,15 @@ def run(base, local):
     ) if k in os.environ}
     env.update(CODEX_HOME=str(cfg), PID_HOME=str(data), HOME=str(base), USERPROFILE=str(base),
                APPDATA=str(base / "AppData"), LOCALAPPDATA=str(base / "Local"),
-               NO_PROXY="127.0.0.1")
+               NO_PROXY="127.0.0.1", GIT_ALLOW_PROTOCOL="file",
+               HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1")
     if os.name != "nt":
         env["SHELL"] = "/bin/sh"
     (cfg / "config.toml").write_text(f'''model_provider = "fixture"
 model = "gpt-5"
 check_for_update_on_startup = false
+[features]
+plugins = false
 [analytics]
 enabled = false
 [model_providers.fixture]
@@ -79,6 +82,17 @@ request_max_retries = 0
 stream_max_retries = 0
 ''', encoding="utf-8")
     subprocess.run([exe, "install", "codex"], cwd=project, env=env, check=True, timeout=8)
+
+    def check_report(expected):
+        before = [(cfg / name).read_bytes() for name in ("hooks.json", "config.toml")]
+        report = subprocess.check_output([exe, "check-codex", cli], cwd=project, env=env,
+                                         text=True, encoding="utf-8", timeout=20)
+        assert expected in report, report
+        assert str(base) not in report
+        assert before == [(cfg / name).read_bytes() for name in ("hooks.json", "config.toml")]
+        print(report.strip().splitlines()[2])
+
+    check_report("Ready  0     Review  9")
     worker = subprocess.Popen([exe, "--stdout"], cwd=project, env=env,
                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
     output = lines(worker)
@@ -111,9 +125,11 @@ stream_max_retries = 0
         inventory = call("hooks/list", cwds=[str(project)])["data"][0]
         hooks = inventory["hooks"]
         assert len(hooks) == 9, inventory
-        expected = (f'"{exe}"' if os.name == "nt" else f"'{exe}'") + " hook codex"
+        expected = ("& '" + str(exe).replace("'", "''") + "' hook codex | Out-Null"
+                    if os.name == "nt" else f"'{exe}' hook codex")
         # Review just the exact fixture commands from the throwaway user file.
         if not all(h["command"] == expected and h["trustStatus"] == "untrusted"
+                   and h["statusMessage"] == "pid - update desk display"
                    and h["enabled"] and Path(h["sourcePath"]).samefile(cfg / "hooks.json")
                    for h in hooks):
             raise AssertionError("Unexpected hook inventory in disposable profile")
@@ -122,6 +138,7 @@ stream_max_retries = 0
                                                mergeStrategy="upsert")], reloadUserConfig=True)
         ready = call("hooks/list", cwds=[str(project)])["data"][0]["hooks"]
         assert len(ready) == 9 and all(h["trustStatus"] == "trusted" for h in ready)
+        check_report("Ready  9     Review  0")
         print("Codex loaded all nine pid hooks and recorded test profile trust")
         thread = call("thread/start", cwd=str(project), sandbox="read-only",
                       modelProvider="fixture", ephemeral=True)["thread"]["id"]
@@ -144,6 +161,7 @@ stream_max_retries = 0
                 if "hook" in raw.lower() or "error" in raw.lower():
                     print(raw[:600])
             raise AssertionError(f"Missing Codex prompt or stop event: {states}")
+        assert "7" not in states[states.index("1"):], "SessionStart overwrote a live turn"
         print("Codex CLI -> pid -> display protocol passed")
     finally:
         for proc in (server, worker):
