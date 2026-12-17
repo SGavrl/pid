@@ -64,3 +64,7 @@
 ## Windows Codex delivery
 
 Reproduced zero events on Windows Server 2022 with Codex CLI 0.178.0, nine trusted hooks and a completed local fixture turn. The earlier test invoked cmd.exe. Native Codex used PowerShell. Switching to PowerShell invocation and waiting for the GUI process delivered the prompt and stop events. Added the native CLI test to CI, including read-only hook status checks. The Windows fixture exercises both PowerShell generations. An out-of-order SessionStart can no longer hide a running turn. The upgrade requires consent and preserves the pre-install configuration for removal. Live Windows 10/11 with an attached display still needs user confirmation.
+
+## Local agent client tests
+
+Verified native Claude Code 2.1.351 and OpenCode 2.6.1 on Windows Server 2022 and Linux using fresh temporary profiles, the generated hooks or plugin, and a loopback model endpoint. The Windows executable emitted Claude turn and completion frames and OpenCode model activity and idle frames. A separate Windows test runs eight concurrent sessions with structured events. The desktop user interfaces and a live account with the USB display remain manual checks.

@@ -17,6 +17,18 @@ Uncheck each provider to remove its additions. Disable launch at login and quit 
 
 If only one count stays at zero, check that tool's trust, version and profile directory. A custom home environment variable must be visible to pid too. If all counts stay at zero, confirm the tools are running natively in the same Windows environment and the companion was open before the tasks began. WSL, SSH, containers and cloud agents use other environments. If counts increase with no visible activity, exit Gift demo and check **LINK** and the other floors. To update an older OpenCode integration, disable it and enable it again with the new executable, then restart OpenCode.
 
+## Desktop apps
+
+Enable each integration separately. Use the same Windows account as pid and a project on this computer. Then quit and reopen the app, including any server it keeps running. You can close the separate CLI terminal during a desktop test.
+
+| App | How to test it |
+|---|---|
+| ChatGPT for Windows | Select **Codex** and **This computer** with native Windows. In [Settings → Hooks](https://learn.chatgpt.com/docs/hooks), check the pid entries. Ordinary ChatGPT messages are outside this integration. |
+| Claude Desktop | Choose **Code**, open a trusted local project and send a task. [Local Code sessions](https://code.claude.com/docs/en/desktop) use the same hook settings as Claude Code CLI. |
+| OpenCode Desktop | Restart its local Windows server so it discovers the [global plugin](https://opencode.ai/docs/plugins/). An idle signal means the agent stopped working. It does not confirm that a task succeeded. |
+
+Note the provider's tray count before and after a new prompt. A higher count confirms that this instance delivered events. A local CLI check alone cannot verify a desktop session. A client connected to another machine, cloud environment or WSL instance can have a different hook configuration and network.
+
 ## Codex on Windows
 
 An early Windows build wrote commands for cmd.exe. Native Codex can invoke them in PowerShell, where the old command failed even when it was trusted. Use the latest companion. The display needs no update.
@@ -54,7 +66,7 @@ Leave `port` null for discovery. An explicit `"COM7"` selects that port for prob
 |[OpenCode plugins](https://opencode.ai/docs/plugins/) and [V2 Promise API](https://github.com/anomalyco/opencode/blob/dev/packages/plugin/src/README.md)|Global plugins/pid.js under XDG_CONFIG_HOME/opencode or ~/.config/opencode. V2 observes prompts, primary model requests, tools and experimental.idle with child IDs when provided. The [V1 object interface](https://opencode.ai/docs/build/plugins/server#support-v1) documented for 1.18.29 observes chat, tools, permission events, child creation, error and idle. Older V1 clients that require a function export are unsupported. Idle never means success. No separate Node install.|
 |[Cursor hooks](https://cursor.com/docs/agent/hooks)|~/.cursor/hooks.json version 1. Session start/end, post-tool, stop and identifiable child stops only. Uses desktop PowerShell invocation. Avoids potentially blocking permission and pre-tool hooks. Some client versions omit child IDs and some events. Missing child IDs are skipped.|
 
-Windows CI tests Codex CLI with a local model response and tests the other clients with structured event fixtures. Confirm actual client versions and hook trust on the recipient's system. WSL has a separate home directory, hook shell and network namespace. There is no automatic WSL installation, host-network bridge or firewall exception. Use the generic interface from a Windows-side adapter if needed.
+Windows CI runs Codex CLI, Claude Code and OpenCode with local test model responses. A separate fixture checks eight simultaneous sessions. Desktop interfaces, managed environments and physical USB are outside these tests. Confirm actual client versions and hook trust on the recipient's system. WSL has a separate home directory, hook shell and network namespace. There is no automatic WSL installation, host-network bridge or firewall exception. Use the generic interface from a Windows-side adapter if needed.
 
 Each command hook accepts at most 1 MiB of JSON, extracts allowlisted fields in memory, sends one best-effort loopback datagram and returns an empty JSON object. There is no call back to a provider. Malformed input or an offline companion supplies no approval decision. Prompts, commands, arguments, transcripts, tool output and arbitrary status text are excluded. A shell tool is called Shell even when it runs tests. Tests are shown only when explicitly categorized. A tool failure alone never increments failed tasks.
 

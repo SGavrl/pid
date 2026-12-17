@@ -8,6 +8,8 @@ There’s a little office inside this screen. Each desk belongs to one of your c
 
 Start a task and watch someone walk in. To check each connection, reopen the tray menu. The event count beside the tool you used should go up. If Codex stays at **No events yet**, click **Check Codex** in the tray. Review any pending pid entries in **/hooks**. If you use OpenCode, restart its server too.
 
+Using a desktop app? Choose **Codex → This computer** in ChatGPT or **Code** with a local project in Claude Desktop. OpenCode Desktop should use its local Windows server. You can leave all three running at once.
+
 An amber exclamation mark means the computer needs you. A red cross marks an error. A blue plus marks a finished turn. A small tilde means the activity is an estimate. Tap a desk for details. Any decisions stay on your computer.
 
 Tap **Scenes** to pick a favorite. Stay in **Night Shift**, work by the fire in **Pine Lodge**, or meet six tiny AI mascots in **Cloud Garden** and **Orbit**. Tap an island for details. In Orbit, tap a little mascot to see it up close, then tap its portrait for details. Swipe up or down to change the scenery. The screen remembers your choice.

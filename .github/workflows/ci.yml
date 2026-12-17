@@ -56,3 +56,21 @@ jobs:
         with:
           name: pid-windows-x64
           path: companion/target/release/pid.exe
+  local-agents:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check Claude Code and OpenCode CLIs against a local model fixture
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'local-clients'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $claude = Join-Path $dir 'claude.tgz'
+          $opencode = Join-Path $dir 'opencode.zip'
+          Invoke-WebRequest 'https://registry.npmjs.org/@anthropic-ai/claude-code-win32-x64/-/claude-code-win32-x64-2.1.351.tgz' -OutFile $claude
+          if ((Get-FileHash -LiteralPath $claude).Hash -ne 'bea451cd29b8577407d5ce112e06a506cb5ccf9c50577827bdbf7aa6c9b0cba7') { throw 'Claude Code digest mismatch' }
+          tar -xzf $claude -C $dir
+          Invoke-WebRequest 'https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-windows-x64.zip' -OutFile $opencode
+          if ((Get-FileHash -LiteralPath $opencode).Hash -ne '68d8a74135a13192be7410fef08e1395fa6ed684e4df8287cb01505304fdac8c') { throw 'OpenCode digest mismatch' }
+          Expand-Archive -LiteralPath $opencode -DestinationPath (Join-Path $dir 'oc')
+          python -u tests/agent_cli.py windows/pid.exe (Join-Path $dir 'package/claude.exe') (Join-Path $dir 'oc/opencode.exe')
